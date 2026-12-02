@@ -603,40 +603,83 @@ class _PagesBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> children = [
-      const SizedBox.square(dimension: Editor.gapBetweenPages),
-      const SizedBox.square(dimension: Editor.gapBetweenPages),
-    ];
+    // globalNoteViewPreset = 0 (vertical), 1 (two-page view)
+    final int globalNoteViewPreset = stows.twoPageHorizontal.value ? 1 : 0;
 
-    double topOfPage = Editor.gapBetweenPages * 2;
-    for (int pageIndex = 0; pageIndex < pages.length; pageIndex++) {
-      final page = pages[pageIndex];
-      final pageWidth = min(
-        page.size.width,
-        containerWidth,
-      ); // because of FittedBox
-      final pageHeight = pageWidth / page.size.width * page.size.height;
-      final bottomOfPage = topOfPage + pageHeight;
+    if (globalNoteViewPreset == 0) {
+      final List<Widget> children = [
+        const SizedBox.square(dimension: Editor.gapBetweenPages),
+        const SizedBox.square(dimension: Editor.gapBetweenPages),
+      ];
 
-      final isFocused = page.quill.focusNode.hasFocus;
-      final isInViewport =
-          boundingBox.bottom >= topOfPage && boundingBox.top <= bottomOfPage;
-      final shouldRender = isFocused || isInViewport;
+      double topOfPage = Editor.gapBetweenPages * 2;
+      for (int pageIndex = 0; pageIndex < pages.length; pageIndex++) {
+        final page = pages[pageIndex];
+        final pageWidth = min(
+          page.size.width,
+          containerWidth,
+        ); // because of FittedBox
+        final pageHeight = pageWidth / page.size.width * page.size.height;
+        final bottomOfPage = topOfPage + pageHeight;
 
-      page.isRendered = shouldRender;
-      children.add(
-        shouldRender
-            ? pageBuilder(context, pageIndex)
-            : placeholderPageBuilder(context, pageIndex),
-      );
+        final isFocused = page.quill.focusNode.hasFocus;
+        final isInViewport =
+            boundingBox.bottom >= topOfPage && boundingBox.top <= bottomOfPage;
+        final shouldRender = isFocused || isInViewport;
+
+        page.isRendered = shouldRender;
+        children.add(
+          shouldRender
+              ? pageBuilder(context, pageIndex)
+              : placeholderPageBuilder(context, pageIndex),
+        );
+
+        children.add(const SizedBox.square(dimension: Editor.gapBetweenPages));
+
+        topOfPage = bottomOfPage + Editor.gapBetweenPages;
+      }
 
       children.add(const SizedBox.square(dimension: Editor.gapBetweenPages));
-
-      topOfPage = bottomOfPage + Editor.gapBetweenPages;
+      return Column(children: children);
     }
 
-    children.add(const SizedBox.square(dimension: Editor.gapBetweenPages));
-    return Column(children: children);
+    // globalNoteViewPreset == 1: pages in rows of two, next row goes under
+    // rowCount: page count divided by 2, rounded up (an odd count ends with a half row)
+    int rowCount = (pages.length / 2).ceil();
+    if (rowCount == 0) rowCount = 1;
+
+    // rowUnpacker: builds one row, left page = row * 2, right page = row * 2 + 1
+    Widget rowUnpacker(int row) {
+      final int leftIndex = row * 2;
+      final int rightIndex = leftIndex + 1;
+
+      Widget left = const SizedBox();
+      if (leftIndex < pages.length) {
+        pages[leftIndex].isRendered = true;
+        left = pageBuilder(context, leftIndex);
+      }
+
+      Widget right = const SizedBox();
+      if (rightIndex < pages.length) {
+        pages[rightIndex].isRendered = true;
+        right = pageBuilder(context, rightIndex);
+      }
+
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: left),
+          Expanded(child: right),
+        ],
+      );
+    }
+
+    final List<Widget> rows = [];
+    for (int row = 0; row < rowCount; row++) {
+      rows.add(rowUnpacker(row));
+      rows.add(const SizedBox.square(dimension: Editor.gapBetweenPages));
+    }
+    return Column(children: rows);
   }
 }
 
